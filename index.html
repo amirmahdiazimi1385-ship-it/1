@@ -224,7 +224,7 @@
             
             <div class="mt-6 text-xs text-slate-500 flex items-center gap-2 bg-slate-800/30 p-3 rounded-lg border border-slate-700/50">
                 <i class="fa-solid fa-info-circle text-brand"></i>
-                <span>تغییرات در این بخش در نهایت از طریق Webhook به Google Sheets ارسال خواهد شد.</span>
+                <span>تغییرات در این بخش مستقیما در Google Sheets ذخیره می‌شود.</span>
             </div>
         </section>
 
@@ -296,18 +296,32 @@
 
     <script>
         // --- REAL DATABASE CONNECTION ---
-        const GAS_URL = "https://script.google.com/macros/s/AKfycbyGsfCVeo-vunuTUBIUhv-V2f-rVrQsvcqQYOocnp4P06j1ufKgu1Q78yqvXXFcdS8sJA/exec";
+        // آدرس Web App را اینجا جایگذاری کنید
+        const GAS_URL = "https://script.google.com/macros/s/AKfycbzEyukgT7bAyl0U6Q3ZyjF7FiEV2LhX0nLkosmo_2sIN8lOU3GZm-k4vojSWoI4R4e-cg/exec";
         
         let usersDB = [];
         let currentUser = null;
 
         // --- NETWORK REQUEST HELPER ---
+        // برای جلوگیری از خطای CORS، درخواست‌ها را به صورت GET و در URL ارسال می‌کنیم
         async function gasRequest(payload) {
             try {
-                const response = await fetch(GAS_URL, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify(payload)
+                // تبدیل آبجکت payload به query string
+                const params = new URLSearchParams();
+                for (const key in payload) {
+                    if (typeof payload[key] === 'object') {
+                        params.append(key, JSON.stringify(payload[key]));
+                    } else {
+                        params.append(key, payload[key]);
+                    }
+                }
+                
+                const url = `${GAS_URL}?${params.toString()}`;
+                console.log("Request URL:", url); // برای دیباگ
+
+                const response = await fetch(url, {
+                    method: 'GET', // تغییر به GET
+                    mode: 'cors'
                 });
                 
                 if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
