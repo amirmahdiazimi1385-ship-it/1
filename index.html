@@ -105,7 +105,6 @@
                     <i class="fa-solid fa-arrow-left"></i>
                 </button>
             </form>
-            
         </section>
 
         <section id="user-section" class="w-full max-w-3xl glass-panel p-8 rounded-3xl shadow-2xl hidden-section">
@@ -168,11 +167,11 @@
                 
                 <!-- Mock Status/Download area -->
                 <div id="generation-status" class="hidden text-center p-4 bg-brand/10 border border-brand/30 rounded-xl mt-4">
-                    <p class="text-brand font-bold mb-4">گزارش شما با موفقیت ساخته شد!</p>
+                    <p class="text-brand font-bold mb-4" id="generation-msg">گزارش شما با موفقیت ساخته شد!</p>
                     <div class="flex justify-center gap-3">
-                        <a href="#" class="inline-block bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-lg text-sm border border-slate-600 transition">
-                            <i class="fa-solid fa-download ml-1"></i> دانلود فایل
-                        </a>
+                        <button type="button" id="download-report-btn" class="inline-block bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-lg text-sm border border-slate-600 transition hidden">
+                            <i class="fa-solid fa-download ml-1"></i> دانلود فایل HTML
+                        </button>
                         <button type="button" onclick="showRevisionBox()" class="inline-block bg-brand/20 hover:bg-brand/30 text-brand px-4 py-2 rounded-lg text-sm border border-brand/30 transition">
                             <i class="fa-solid fa-pen-to-square ml-1"></i> نیاز به اصلاح دارد
                         </button>
@@ -221,22 +220,17 @@
                     </tbody>
                 </table>
             </div>
-            
-            <div class="mt-6 text-xs text-slate-500 flex items-center gap-2 bg-slate-800/30 p-3 rounded-lg border border-slate-700/50">
-                <i class="fa-solid fa-info-circle text-brand"></i>
-                <span>تغییرات در این بخش مستقیما در Google Sheets ذخیره می‌شود.</span>
-            </div>
         </section>
 
     </main>
 
+    <!-- Modals (Add User, Add Token, Custom Dialog) remain same as before -->
     <div id="add-user-modal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center opacity-0 pointer-events-none transition-opacity">
         <div class="bg-cardDark border border-slate-700 p-6 rounded-2xl w-full max-w-md transform scale-95 transition-transform" id="add-user-card">
             <div class="flex justify-between items-center mb-5">
                 <h3 class="text-lg font-bold text-white">افزودن کاربر جدید</h3>
                 <button onclick="toggleAddUserModal()" class="text-slate-400 hover:text-white transition"><i class="fa-solid fa-xmark text-xl"></i></button>
             </div>
-            
             <form onsubmit="handleAddUser(event)" class="space-y-4">
                 <div>
                     <label class="block text-sm text-slate-300 mb-1">نام کاربری</label>
@@ -260,7 +254,6 @@
         </div>
     </div>
 
-    <!-- Add Token Modal -->
     <div id="add-token-modal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[60] flex items-center justify-center opacity-0 pointer-events-none transition-opacity">
         <div class="bg-cardDark border border-slate-700 p-6 rounded-2xl w-full max-w-sm transform scale-95 transition-transform" id="add-token-card">
             <div class="flex justify-between items-center mb-5">
@@ -281,59 +274,44 @@
         </div>
     </div>
 
-    <!-- Custom Dialog Box (Alert/Confirm Alternative) -->
     <div id="custom-dialog" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[100] flex items-center justify-center opacity-0 pointer-events-none transition-opacity">
         <div class="bg-cardDark border border-slate-700 p-6 rounded-2xl w-full max-w-sm transform scale-95 transition-transform" id="custom-dialog-card">
             <div class="text-center mb-6">
                 <i id="dialog-icon" class="text-4xl mb-4"></i>
                 <h3 id="dialog-msg" class="text-white text-sm leading-relaxed font-medium"></h3>
             </div>
-            <div class="flex justify-center gap-3" id="dialog-buttons">
-                <!-- Buttons injected via JS -->
-            </div>
+            <div class="flex justify-center gap-3" id="dialog-buttons"></div>
         </div>
     </div>
 
     <script>
         // --- REAL DATABASE CONNECTION ---
-        // آدرس Web App را اینجا جایگذاری کنید
-        const GAS_URL = "https://script.google.com/macros/s/AKfycbzEyukgT7bAyl0U6Q3ZyjF7FiEV2LhX0nLkosmo_2sIN8lOU3GZm-k4vojSWoI4R4e-cg/exec";
+        const GAS_URL = "https://script.google.com/macros/s/AKfycbyGsfCVeo-vunuTUBIUhv-V2f-rVrQsvcqQYOocnp4P06j1ufKgu1Q78yqvXXFcdS8sJA/exec";
+        // --- N8N WEBHOOK URL ---
+        const N8N_URL = "https://amir0azimi.app.n8n.cloud/webhook-test/331d3226-964d-471f-90ee-9f0e2ee6ce0e";
         
         let usersDB = [];
         let currentUser = null;
+        let generatedReportBlobUrl = null;
 
-        // --- NETWORK REQUEST HELPER ---
-        // برای جلوگیری از خطای CORS، درخواست‌ها را به صورت GET و در URL ارسال می‌کنیم
         async function gasRequest(payload) {
             try {
-                // تبدیل آبجکت payload به query string
-                const params = new URLSearchParams();
-                for (const key in payload) {
-                    if (typeof payload[key] === 'object') {
-                        params.append(key, JSON.stringify(payload[key]));
-                    } else {
-                        params.append(key, payload[key]);
-                    }
-                }
-                
-                const url = `${GAS_URL}?${params.toString()}`;
-                console.log("Request URL:", url); // برای دیباگ
-
-                const response = await fetch(url, {
-                    method: 'GET', // تغییر به GET
-                    mode: 'cors'
+                const response = await fetch(GAS_URL, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(payload)
                 });
-                
-                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-                return await response.json();
+                return await (await fetch(GAS_URL, {
+                    method: 'POST',
+                    body: JSON.stringify(payload)
+                })).json();
             } catch (error) {
                 console.error("GAS Request Error:", error);
-                showCustomDialog('error', 'خطا در ارتباط با سرور. مطمئن شوید که آدرس GAS صحیح و دسترسی آن روی Anyone است.');
                 return { success: false, message: 'Network Error' };
             }
         }
 
-        // --- CUSTOM DIALOG SYSTEM ---
         function showCustomDialog(type, msg, onConfirmCallback) {
             const dialog = document.getElementById('custom-dialog');
             const card = document.getElementById('custom-dialog-card');
@@ -378,7 +356,6 @@
             setTimeout(() => dialog.classList.add('opacity-0', 'pointer-events-none'), 150);
         }
 
-        // --- FILE UPLOAD LISTENER ---
         const fileInput = document.getElementById('data-file');
         const fileNameDisplay = document.getElementById('file-name-display');
         
@@ -392,52 +369,41 @@
             });
         }
 
-        // --- GLOBAL UI ELEMENTS ---
-        const mainHeader = document.getElementById('main-header');
-        const loginSection = document.getElementById('login-section');
-        const adminSection = document.getElementById('admin-section');
-        const userSection = document.getElementById('user-section');
-        const userGreeting = document.getElementById('user-greeting');
-        const headerTokenBadge = document.getElementById('header-token-badge');
-        const tokenCountDisplay = document.getElementById('token-count');
-        const loginError = document.getElementById('login-error');
-
         function updateTokenDisplay() {
-            if (currentUser) {
-                tokenCountDisplay.innerText = currentUser.tokens;
-            }
+            if (currentUser) document.getElementById('token-count').innerText = currentUser.tokens;
         }
 
-        // --- NAVIGATION LOGIC ---
         function showView(viewName) {
-            loginSection.classList.add('hidden-section');
-            adminSection.classList.add('hidden-section');
-            userSection.classList.add('hidden-section');
-            loginSection.classList.remove('fade-in');
+            const views = {
+                login: document.getElementById('login-section'),
+                admin: document.getElementById('admin-section'),
+                user: document.getElementById('user-section')
+            };
+            const header = document.getElementById('main-header');
+            const tokenBadge = document.getElementById('header-token-badge');
+
+            Object.values(views).forEach(v => {
+                v.classList.add('hidden-section');
+                v.classList.remove('fade-in');
+            });
             
             if(viewName !== 'login') {
-                mainHeader.classList.remove('hidden-section');
-                userGreeting.innerText = `${currentUser.username} (${currentUser.role === 'admin' ? 'مدیر' : 'کاربر'})`;
-                headerTokenBadge.classList.remove('hidden');
-                headerTokenBadge.classList.add('flex');
+                header.classList.remove('hidden-section');
+                document.getElementById('user-greeting').innerText = `${currentUser.username} (${currentUser.role === 'admin' ? 'مدیر' : 'کاربر'})`;
+                tokenBadge.classList.remove('hidden');
+                tokenBadge.classList.add('flex');
                 updateTokenDisplay();
             } else {
-                mainHeader.classList.add('hidden-section');
-                headerTokenBadge.classList.add('hidden');
-                headerTokenBadge.classList.remove('flex');
+                header.classList.add('hidden-section');
+                tokenBadge.classList.add('hidden');
+                tokenBadge.classList.remove('flex');
             }
 
-            if (viewName === 'login') {
-                loginSection.classList.remove('hidden-section');
-                loginSection.classList.add('fade-in');
-            } else if (viewName === 'admin') {
-                adminSection.classList.remove('hidden-section');
-                adminSection.classList.add('fade-in');
-                fetchUsers(); // Fetch latest users from DB
-            } else if (viewName === 'user') {
-                userSection.classList.remove('hidden-section');
-                userSection.classList.add('fade-in');
-                // Reset generation state
+            views[viewName].classList.remove('hidden-section');
+            views[viewName].classList.add('fade-in');
+
+            if (viewName === 'admin') fetchUsers();
+            if (viewName === 'user') {
                 document.getElementById('generation-status').classList.add('hidden');
                 document.getElementById('revision-box').classList.add('hidden');
                 document.getElementById('generate-btn').disabled = false;
@@ -445,207 +411,138 @@
             }
         }
 
-        // --- AUTH LOGIC ---
         async function handleLogin(e) {
             e.preventDefault();
             const u = document.getElementById('login-username').value;
             const p = document.getElementById('login-password').value;
+            const btn = document.querySelector('#login-form button[type="submit"]');
+            const origHTML = btn.innerHTML;
             
-            const submitBtn = document.querySelector('#login-form button[type="submit"]');
-            const originalBtnContent = submitBtn.innerHTML;
-            
-            submitBtn.disabled = true;
-            submitBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin text-xl"></i> <span>در حال تایید هویت...</span>';
-            loginError.classList.add('hidden');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin text-xl"></i> <span>در حال بررسی...</span>';
+            document.getElementById('login-error').classList.add('hidden');
             
             const res = await gasRequest({ action: 'login', username: u, password: p });
             
-            submitBtn.disabled = false;
-            submitBtn.innerHTML = originalBtnContent;
+            btn.disabled = false;
+            btn.innerHTML = origHTML;
 
             if (res.success) {
                 currentUser = res.user;
                 document.getElementById('login-form').reset();
-                if (currentUser.role === 'admin') showView('admin');
-                else showView('user');
+                showView(currentUser.role === 'admin' ? 'admin' : 'user');
             } else {
-                loginError.innerText = res.message || 'نام کاربری یا رمز عبور اشتباه است.';
-                loginError.classList.remove('hidden');
+                document.getElementById('login-error').innerText = res.message || 'خطا در ورود.';
+                document.getElementById('login-error').classList.remove('hidden');
             }
         }
 
-        function logout() {
-            currentUser = null;
-            showView('login');
-        }
+        function logout() { currentUser = null; showView('login'); }
 
-        // --- ADMIN LOGIC ---
         async function fetchUsers() {
             const tbody = document.getElementById('users-table-body');
-            tbody.innerHTML = '<tr><td colspan="6" class="p-8 text-center text-slate-400"><i class="fa-solid fa-circle-notch fa-spin text-2xl mb-2 block text-brand"></i>در حال دریافت اطلاعات از دیتابیس...</td></tr>';
-            
+            tbody.innerHTML = '<tr><td colspan="6" class="p-8 text-center"><i class="fa-solid fa-circle-notch fa-spin text-2xl text-brand"></i></td></tr>';
             const res = await gasRequest({ action: 'getUsers' });
-            if(res.success) {
-                usersDB = res.users;
-                renderUsersTable();
-            } else {
-                tbody.innerHTML = '<tr><td colspan="6" class="p-8 text-center text-rose-400">خطا در دریافت لیست کاربران</td></tr>';
-            }
+            if(res.success) { usersDB = res.users; renderUsersTable(); } 
+            else tbody.innerHTML = '<tr><td colspan="6" class="p-8 text-center text-rose-400">خطا در دریافت لیست</td></tr>';
         }
 
         function renderUsersTable() {
             const tbody = document.getElementById('users-table-body');
             tbody.innerHTML = '';
-            
-            if (usersDB.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6" class="p-8 text-center text-slate-400">هیچ کاربری یافت نشد.</td></tr>';
-                return;
-            }
+            if (usersDB.length === 0) { tbody.innerHTML = '<tr><td colspan="6" class="p-8 text-center">کاربری یافت نشد.</td></tr>'; return; }
 
-            usersDB.forEach((u, index) => {
+            usersDB.forEach((u, i) => {
                 const roleBadge = u.role === 'admin' 
-                    ? '<span class="bg-brand/20 text-brand border border-brand/30 px-2 py-1 rounded text-xs">مدیر</span>' 
-                    : '<span class="bg-slate-500/20 text-slate-300 border border-slate-500/30 px-2 py-1 rounded text-xs">کاربر</span>';
+                    ? '<span class="bg-brand/20 text-brand px-2 py-1 rounded text-xs">مدیر</span>' 
+                    : '<span class="bg-slate-500/20 text-slate-300 px-2 py-1 rounded text-xs">کاربر</span>';
                 
                 tbody.innerHTML += `
                     <tr class="border-b border-slate-700/50 hover:bg-slate-800/50 transition">
-                        <td class="p-4 text-slate-400">${index + 1}</td>
+                        <td class="p-4 text-slate-400">${i + 1}</td>
                         <td class="p-4 font-bold">${u.username}</td>
                         <td class="p-4">${roleBadge}</td>
                         <td class="p-4"><span class="bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2 py-1 rounded font-bold text-xs"><i class="fa-solid fa-coins ml-1"></i>${u.tokens}</span></td>
                         <td class="p-4 text-slate-400 text-xs">${u.date || '-'}</td>
-                        <td class="p-4 text-center space-x-2 space-x-reverse flex justify-center">
-                            <button onclick="openAddTokenModal('${u.id}')" class="text-amber-400 hover:text-amber-300 bg-amber-400/10 hover:bg-amber-400/20 px-3 py-1.5 rounded transition text-xs font-bold" title="شارژ حساب">
-                                <i class="fa-solid fa-plus ml-1"></i> توکن
-                            </button>
-                            <button onclick="deleteUser('${u.id}')" class="text-rose-400 hover:text-rose-300 bg-rose-400/10 hover:bg-rose-400/20 px-3 py-1.5 rounded transition text-xs" title="حذف کاربر">
-                                <i class="fa-solid fa-trash-can"></i>
-                            </button>
+                        <td class="p-4 text-center flex justify-center gap-2">
+                            <button onclick="openAddTokenModal('${u.id}')" class="text-amber-400 hover:text-amber-300 bg-amber-400/10 px-3 py-1.5 rounded transition text-xs font-bold"><i class="fa-solid fa-plus ml-1"></i>توکن</button>
+                            <button onclick="deleteUser('${u.id}')" class="text-rose-400 hover:text-rose-300 bg-rose-400/10 px-3 py-1.5 rounded transition text-xs"><i class="fa-solid fa-trash-can"></i></button>
                         </td>
-                    </tr>
-                `;
+                    </tr>`;
             });
         }
 
         function toggleAddUserModal() {
-            const modal = document.getElementById('add-user-modal');
-            const card = document.getElementById('add-user-card');
-            if (modal.classList.contains('opacity-0')) {
-                modal.classList.remove('opacity-0', 'pointer-events-none');
-                setTimeout(() => card.classList.remove('scale-95'), 10);
-            } else {
-                card.classList.add('scale-95');
-                setTimeout(() => modal.classList.add('opacity-0', 'pointer-events-none'), 150);
-            }
+            const m = document.getElementById('add-user-modal'), c = document.getElementById('add-user-card');
+            if (m.classList.contains('opacity-0')) { m.classList.remove('opacity-0', 'pointer-events-none'); setTimeout(() => c.classList.remove('scale-95'), 10); } 
+            else { c.classList.add('scale-95'); setTimeout(() => m.classList.add('opacity-0', 'pointer-events-none'), 150); }
         }
 
         async function handleAddUser(e) {
             e.preventDefault();
-            const u = document.getElementById('new-username').value;
-            const p = document.getElementById('new-password').value;
-            const r = document.getElementById('new-role').value;
-            
             const btn = document.querySelector('#add-user-card button[type="submit"]');
-            const origText = btn.innerText;
-            btn.disabled = true;
-            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> در حال ذخیره...';
-            
-            const res = await gasRequest({ action: 'addUser', user: { username: u, password: p, role: r } });
-            
-            btn.disabled = false;
-            btn.innerText = origText;
-
-            if (res.success) {
-                e.target.reset();
-                toggleAddUserModal();
-                fetchUsers(); // Refresh table
-                showCustomDialog('alert', 'کاربر جدید با موفقیت در دیتابیس ثبت شد.');
-            } else {
-                showCustomDialog('error', res.message || 'خطا در ثبت کاربر.');
-            }
+            const orig = btn.innerText;
+            btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i>';
+            const res = await gasRequest({ action: 'addUser', user: { 
+                username: document.getElementById('new-username').value, 
+                password: document.getElementById('new-password').value, 
+                role: document.getElementById('new-role').value 
+            }});
+            btn.disabled = false; btn.innerText = orig;
+            if (res.success) { e.target.reset(); toggleAddUserModal(); fetchUsers(); showCustomDialog('alert', 'کاربر ذخیره شد.'); } 
+            else showCustomDialog('error', res.message);
         }
 
         function deleteUser(id) {
-            if(currentUser.id == id) {
-                showCustomDialog('error', 'شما نمی‌توانید حساب کاربری خودتان را حذف کنید!');
-                return;
-            }
-            showCustomDialog('confirm', 'آیا از حذف این کاربر به صورت کامل اطمینان دارید؟ این عمل در دیتابیس غیرقابل بازگشت است.', async () => {
+            if(currentUser.id == id) { showCustomDialog('error', 'نمیتوانید خودتان را حذف کنید!'); return; }
+            showCustomDialog('confirm', 'از حذف کاربر اطمینان دارید؟', async () => {
                 const res = await gasRequest({ action: 'deleteUser', id: id });
-                if(res.success) {
-                    fetchUsers();
-                } else {
-                    showCustomDialog('error', res.message || 'خطا در حذف کاربر.');
-                }
+                if(res.success) fetchUsers(); else showCustomDialog('error', res.message);
             });
         }
 
-        // --- TOKEN MANAGEMENT LOGIC ---
         function openAddTokenModal(id) {
             const user = usersDB.find(u => u.id == id);
             if(user) {
                 document.getElementById('token-user-id').value = id;
                 document.getElementById('token-username-display').innerText = user.username;
-                
-                const modal = document.getElementById('add-token-modal');
-                const card = document.getElementById('add-token-card');
-                modal.classList.remove('opacity-0', 'pointer-events-none');
-                setTimeout(() => card.classList.remove('scale-95'), 10);
+                const m = document.getElementById('add-token-modal'), c = document.getElementById('add-token-card');
+                m.classList.remove('opacity-0', 'pointer-events-none'); setTimeout(() => c.classList.remove('scale-95'), 10);
             }
         }
 
         function closeAddTokenModal() {
-            const modal = document.getElementById('add-token-modal');
-            const card = document.getElementById('add-token-card');
-            card.classList.add('scale-95');
-            setTimeout(() => {
-                modal.classList.add('opacity-0', 'pointer-events-none');
-                document.getElementById('token-amount').value = '';
-            }, 150);
+            const m = document.getElementById('add-token-modal'), c = document.getElementById('add-token-card');
+            c.classList.add('scale-95'); setTimeout(() => { m.classList.add('opacity-0', 'pointer-events-none'); document.getElementById('token-amount').value = ''; }, 150);
         }
 
         async function submitAddToken(e) {
             e.preventDefault();
             const id = document.getElementById('token-user-id').value;
             const amount = document.getElementById('token-amount').value;
-            
             if(amount > 0) {
                 const btn = document.querySelector('#add-token-card button[type="submit"]');
-                const origText = btn.innerText;
-                btn.disabled = true;
-                btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> پردازش...';
-
+                const orig = btn.innerText; btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i>';
                 const res = await gasRequest({ action: 'addTokens', id: id, amount: amount });
-                
-                btn.disabled = false;
-                btn.innerText = origText;
-
+                btn.disabled = false; btn.innerText = orig;
                 if (res.success) {
-                    if(currentUser && currentUser.id == id) {
-                        currentUser.tokens = res.newTotal;
-                        updateTokenDisplay();
-                    }
-                    closeAddTokenModal();
-                    fetchUsers();
-                    showCustomDialog('alert', 'حساب کاربر با موفقیت شارژ شد.');
-                } else {
-                    showCustomDialog('error', res.message || 'خطا در شارژ حساب.');
-                }
+                    if(currentUser.id == id) { currentUser.tokens = res.newTotal; updateTokenDisplay(); }
+                    closeAddTokenModal(); fetchUsers(); showCustomDialog('alert', 'حساب شارژ شد.');
+                } else showCustomDialog('error', res.message);
             }
         }
 
-        // --- GENERATOR LOGIC (User Dashboard) ---
+        // ==========================================
+        // CONNECTING TO N8N
+        // ==========================================
         async function handleGenerate(e) {
             e.preventDefault();
             
             if(fileInput.files.length === 0) {
-                showCustomDialog('alert', 'لطفا پیش از ارسال، یک فایل داده (ورد یا اکسل) آپلود کنید.');
-                return;
+                showCustomDialog('alert', 'لطفا پیش از ارسال، یک فایل آپلود کنید.'); return;
             }
-
             if(currentUser.tokens <= 0) {
-                showCustomDialog('error', 'اعتبار (توکن) شما تمام شده است. لطفا با مدیر سیستم برای شارژ حساب تماس بگیرید.');
-                return;
+                showCustomDialog('error', 'اعتبار شما تمام شده است.'); return;
             }
 
             const btn = document.getElementById('generate-btn');
@@ -655,99 +552,88 @@
             
             statusBox.classList.add('hidden');
             document.getElementById('revision-box').classList.add('hidden');
+            document.getElementById('download-report-btn').classList.add('hidden');
+            
             btn.disabled = true;
             btn.classList.add('opacity-75', 'cursor-not-allowed');
-            btnText.innerText = "در حال بررسی حساب و کسر توکن...";
+            btnText.innerText = "در حال بررسی اعتبار...";
             btnIcon.className = "fa-solid fa-circle-notch fa-spin";
 
-            // Deduct token from real database BEFORE generation
+            // 1. Deduct Token first
             const res = await gasRequest({ action: 'deductToken', username: currentUser.username });
-            
             if (!res.success) {
-                btn.disabled = false;
-                btn.classList.remove('opacity-75', 'cursor-not-allowed');
-                btnText.innerText = "ارسال به هوش مصنوعی و ساخت گزارش (کسر ۱ توکن)";
-                btnIcon.className = "fa-solid fa-robot";
-                showCustomDialog('error', res.message || 'خطا در کسر توکن.');
-                return;
+                resetGenBtn(btn, btnText, btnIcon, "ارسال به هوش مصنوعی (کسر ۱ توکن)", "fa-robot");
+                showCustomDialog('error', res.message); return;
             }
 
-            // Successfully deducted
             currentUser.tokens = res.remainingTokens;
             updateTokenDisplay();
-            
-            btnText.innerText = "درحال ارسال فایل به n8n و هوش مصنوعی...";
+            btnText.innerText = "درحال ارسال فایل به n8n...";
 
-            // Simulate the delay of actual n8n generation (to be replaced with webhook later)
-            setTimeout(() => {
-                btn.disabled = false;
-                btn.classList.remove('opacity-75', 'cursor-not-allowed');
-                btnText.innerText = "ارسال مجدد فایل جدید (کسر ۱ توکن)";
-                btnIcon.className = "fa-solid fa-file-export";
+            // 2. Prepare data for n8n Webhook
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+            formData.append('report_type', document.querySelector('input[name="report_type"]:checked').value);
+            formData.append('user_prompt', document.getElementById('user-prompt').value);
+            formData.append('username', currentUser.username);
+
+            try {
+                // 3. Send to n8n
+                const n8nResponse = await fetch(N8N_URL, {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if(!n8nResponse.ok) throw new Error("خطا در ارتباط با سرور هوش مصنوعی (n8n)");
+
+                // Wait for the HTML string response from n8n (once Gemini is integrated)
+                const htmlContent = await n8nResponse.text();
+
+                // Generate a downloadable Blob from the HTML text
+                if (generatedReportBlobUrl) URL.revokeObjectURL(generatedReportBlobUrl); // cleanup previous
+                const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+                generatedReportBlobUrl = URL.createObjectURL(blob);
+
+                // Update UI to show download button
+                const downloadBtn = document.getElementById('download-report-btn');
+                downloadBtn.onclick = () => {
+                    const a = document.createElement('a');
+                    a.href = generatedReportBlobUrl;
+                    a.download = `AI_Report_${new Date().getTime()}.html`;
+                    a.click();
+                };
+                downloadBtn.classList.remove('hidden');
                 
-                // Show success
+                document.getElementById('generation-msg').innerText = "گزارش شما با موفقیت ساخته شد!";
                 statusBox.classList.remove('hidden');
-            }, 3000);
+
+            } catch (err) {
+                console.error(err);
+                showCustomDialog('error', 'دریافت پاسخ از هوش مصنوعی با خطا مواجه شد. لطفا بعدا تلاش کنید.');
+                // Note: Token is already deducted here. In a robust system, you might refund it via another GAS call.
+            } finally {
+                resetGenBtn(btn, btnText, btnIcon, "ارسال مجدد فایل (کسر ۱ توکن)", "fa-file-export");
+            }
+        }
+
+        function resetGenBtn(btn, textEl, iconEl, text, iconClass) {
+            btn.disabled = false;
+            btn.classList.remove('opacity-75', 'cursor-not-allowed');
+            textEl.innerText = text;
+            iconEl.className = `fa-solid ${iconClass}`;
         }
 
         function showRevisionBox() {
             document.getElementById('revision-box').classList.remove('hidden');
-            setTimeout(() => {
-                document.getElementById('revision-box').scrollIntoView({ behavior: 'smooth', block: 'end' });
-            }, 100);
+            setTimeout(() => document.getElementById('revision-box').scrollIntoView({ behavior: 'smooth', block: 'end' }), 100);
         }
 
+        // handleRevision (Not yet hooked up to n8n, similar logic will apply)
         async function handleRevision() {
-            const revisionPrompt = document.getElementById('revision-prompt').value;
-            if(revisionPrompt.trim() === '') {
-                showCustomDialog('alert', 'لطفاً توضیحات مربوط به اصلاحات را در کادر بنویسید.');
-                return;
-            }
-
-            if(currentUser.tokens <= 0) {
-                showCustomDialog('error', 'اعتبار (توکن) شما برای اصلاح فایل کافی نیست.');
-                return;
-            }
-
-            const btn = document.getElementById('revision-btn');
-            const btnText = document.getElementById('revision-btn-text');
-            const btnIcon = document.getElementById('revision-btn-icon');
-            
-            btn.disabled = true;
-            btn.classList.add('opacity-75', 'cursor-not-allowed');
-            btnText.innerText = "کسر توکن و ارسال اصلاحیه...";
-            btnIcon.className = "fa-solid fa-circle-notch fa-spin";
-
-            // Deduct token from real database
-            const res = await gasRequest({ action: 'deductToken', username: currentUser.username });
-            
-            if (!res.success) {
-                btn.disabled = false;
-                btn.classList.remove('opacity-75', 'cursor-not-allowed');
-                btnText.innerText = "ارسال مجدد اصلاحیه (کسر ۱ توکن)";
-                btnIcon.className = "fa-solid fa-wand-magic-sparkles";
-                showCustomDialog('error', res.message || 'خطا در کسر توکن.');
-                return;
-            }
-
-            // Successfully deducted
-            currentUser.tokens = res.remainingTokens;
-            updateTokenDisplay();
-            
-            btnText.innerText = "در حال پردازش و اعمال اصلاحات توسط هوش مصنوعی...";
-
-            // Simulate the delay
-            setTimeout(() => {
-                btn.disabled = false;
-                btn.classList.remove('opacity-75', 'cursor-not-allowed');
-                btnText.innerText = "ارسال مجدد اصلاحیه (کسر ۱ توکن)";
-                btnIcon.className = "fa-solid fa-wand-magic-sparkles";
-                
-                showCustomDialog('alert', 'اصلاحات با موفقیت انجام شد. اکنون می‌توانید نسخه جدید را دانلود کنید.');
-            }, 2500);
+            // Placeholder logic for now, until we setup the revision flow in n8n
+            showCustomDialog('alert', 'قابلیت ارسال اصلاحیه پس از تکمیل فازهای اصلی n8n فعال خواهد شد.');
         }
 
-        // Initialize the app view
         showView('login');
     </script>
 </body>
